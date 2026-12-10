@@ -27,6 +27,17 @@ If a seed never sprouts, press **Skip** in Options.
 as it's mature (for harvest rewards like Bakeberry's). Unlock mode switches to this once it has
 nothing left to breed.
 
+## Plants you already have
+
+Whatever is in the garden when the bot first starts is yours and is left alone: nothing of yours is
+pulled or harvested, so a mutation setup you built keeps working. While your plants are there the bot
+doesn't plant or change soil; it only harvests new seeds once they're ripe (unlocking them) and
+clears already-unlocked sprouts from empty tiles so mutation spots stay open. It takes over each tile
+once your plant there is gone, or straight away with **Take over now** in Options.
+
+To plant something by hand later, turn the bot off, plant, and turn it back on: everything in the
+garden is protected again. Juicy Queenbeets are never pulled early, only harvested when ripe.
+
 ## Soil and spending
 
 - **Auto soil:** fertilizer while no parent is mature (faster growth), wood chips once every parent

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Cookie Clicker – Gardener Bot
 // @namespace    https://example.local/
-// @version      2.0
+// @version      2.1
 // @description  Manages the Farm garden: plans the best order to unlock every seed, times parent planting, switches soil, or keeps the plot planted
 // @match        https://orteil.dashnet.org/cookieclicker/*
 // @match        http://orteil.dashnet.org/cookieclicker/*
@@ -27,6 +27,8 @@
     tries: {},               // garden ticks spent on each target (internal)
     target: null,            // current breeding target (internal)
     log: [],                 // recent events (internal)
+    adopted: false,          // has the bot taken stock of plants that were already in the garden (internal)
+    protect: {},             // "x,y" → plant id of the player's own plants, left alone until they're gone (internal)
   };
   const S = Object.assign({}, defaults, JSON.parse(localStorage.getItem(KEY) || '{}'));
   delete S.maxSpendPct;      // replaced by spendPct
@@ -326,10 +328,64 @@
     if (!anyMature || (target && target.recipe.weeds)) setSoil(M, 'fertilizer');
   }
 
+  // ---------- The player's own plants ----------
+  // Everything in the garden when the bot first starts (or is switched back on) belongs to the player.
+  function adoptGarden(M) {
+    S.protect = {};
+    for (const [x, y] of unlockedTiles(M)) {
+      const t = M.plot[y][x];
+      if (t[0] > 0) S.protect[`${x},${y}`] = t[0];
+    }
+    S.adopted = true;
+    const n = Object.keys(S.protect).length;
+    if (n) note(`Leaving your ${n} plant${n === 1 ? '' : 's'} alone until they're done`);
+    save();
+  }
+
+  // Forget protected tiles whose plant has died or been harvested.
+  function protectedTiles(M) {
+    let changed = false;
+    for (const pos in S.protect) {
+      const [x, y] = pos.split(',').map(Number);
+      if (M.plot[y][x][0] !== S.protect[pos]) { delete S.protect[pos]; changed = true; }
+    }
+    if (changed) save();
+    return Object.keys(S.protect).length;
+  }
+
+  // Harvest a ripe Juicy Queenbeet (sugar lump) or an unlocked-by-harvest seed; never pull them early.
+  function ripeOnly(M, x, y, plant, age) {
+    if (age < plant.mature) return;
+    const wasLocked = !plant.unlocked;
+    M.harvest(x, y, 1);
+    if (!wasLocked && plant.key !== 'queenbeetLump') return;
+    note(wasLocked ? `Unlocked ${plant.name}!` : 'Harvested a Juicy Queenbeet');
+    S.target = null;
+    save();
+  }
+
+  // While the player's plants are in the garden: no planting, no soil changes, nothing of theirs is touched.
+  // New seeds are harvested when ripe, and already-unlocked sprouts in empty tiles are pulled to keep
+  // mutation spots open.
+  function tendAroundPlayer(M) {
+    for (const [x, y] of unlockedTiles(M)) {
+      const tile = M.plot[y][x];
+      if (!tile[0]) continue;
+      const plant = M.plantsById[tile[0] - 1];
+      const mine = S.protect[`${x},${y}`] === tile[0];
+      if (!plant.unlocked || plant.key === 'queenbeetLump') { ripeOnly(M, x, y, plant, tile[1]); continue; }
+      if (mine) continue;
+      M.harvest(x, y, 1);
+    }
+    soilLine = 'Soil: left as you set it';
+  }
+
   // ---------- Tending ----------
   function tend() {
     const M = garden();
     if (!M || !M.plot || M.freeze) return;
+    if (!S.adopted) adoptGarden(M);
+    if (protectedTiles(M)) { tendAroundPlayer(M); return; }
 
     const target = pickTarget(M);
     if (lastStep !== null && M.nextStep !== lastStep && target) {
@@ -367,12 +423,9 @@
 
       if (plant) {
         const mature = age >= plant.mature;
-        // A seed you don't have yet: protect it, harvest when mature to unlock it.
-        if (!plant.unlocked) {
-          if (mature) {
-            M.harvest(x, y, 1);
-            if (plant.unlocked) { note(`Unlocked ${plant.name}!`); S.target = null; save(); }
-          }
+        // A seed you don't have yet, or a Juicy Queenbeet: never pulled, harvested once ripe.
+        if (!plant.unlocked || (plant.key === 'queenbeetLump' && want !== plant.key)) {
+          ripeOnly(M, x, y, plant, age);
           continue;
         }
         if (want === plant.key) {
@@ -423,6 +476,8 @@
       `<div class="listing"><input type="number" data-ccg-num="spendPct" value="${S.spendPct}" style="width:70px;${field}">` +
       `<label>Max % of bank the garden may spend</label></div>` +
       `<div class="listing">${btn('data-ccg-skip')}<label>(Move on if the current target never sprouts.)</label></div>` +
+      `<div class="listing">${btn('data-ccg-takeover')}<label>(Let the bot manage plants that were already in the garden. ` +
+      `Until then it leaves them alone; turning the bot off and on protects anything you planted meanwhile.)</label></div>` +
       `<div class="listing"><div id="ccg-status" style="line-height:1.6;opacity:.9"></div></div>`;
   }
 
@@ -431,6 +486,12 @@
       const on = !!S[a.dataset.ccgToggle];
       a.textContent = `${a.dataset.name} ${on ? 'ON' : 'OFF'}`;
       a.classList.toggle('off', !on);
+    }
+    const tk = document.querySelector('[data-ccg-takeover]');
+    if (tk) {
+      const n = Object.keys(S.protect).length;
+      tk.textContent = n ? `Take over now (${n} of your plants)` : 'Take over now';
+      tk.classList.toggle('off', !n);
     }
     const m = document.querySelector('[data-ccg-mode]');
     if (m) m.textContent = `Mode: ${S.mode === 'unlock' ? 'Unlock seeds' : 'Keep planted'}`;
@@ -454,10 +515,14 @@
     const first = menu.querySelector('.subsection');
     if (first) first.parentNode.insertBefore(sec, first); else menu.appendChild(sec);
     sec.addEventListener('click', e => {
-      const a = e.target.closest('[data-ccg-toggle],[data-ccg-mode],[data-ccg-skip]');
+      const a = e.target.closest('[data-ccg-toggle],[data-ccg-mode],[data-ccg-skip],[data-ccg-takeover]');
       if (!a) return;
       if (typeof window.PlaySound === 'function') window.PlaySound('snd/tick.mp3');
-      if (a.dataset.ccgToggle) S[a.dataset.ccgToggle] = !S[a.dataset.ccgToggle];
+      if (a.dataset.ccgToggle) {
+        S[a.dataset.ccgToggle] = !S[a.dataset.ccgToggle];
+        if (a.dataset.ccgToggle === 'enabled' && S.enabled) S.adopted = false;   // protect anything planted meanwhile
+      }
+      if ('ccgTakeover' in a.dataset) { S.protect = {}; note('Took over the whole garden'); }
       if ('ccgMode' in a.dataset) { S.mode = S.mode === 'unlock' ? 'plant' : 'unlock'; S.target = null; }
       if ('ccgSkip' in a.dataset) {
         const M = garden();
@@ -525,6 +590,9 @@
     el.innerHTML =
       (S.enabled ? '' : '<b>Gardener is OFF</b><br>') +
       (M.freeze ? 'Garden is frozen – nothing grows.<br>' : '') +
+      (Object.keys(S.protect).length
+        ? `<b>Leaving your ${Object.keys(S.protect).length} plants alone</b> – only harvesting new seeds when ripe ` +
+          'and clearing sprouts from empty tiles. The bot takes over once they\'re gone.<br>' : '') +
       `Seeds unlocked: ${have}/${total}<br>${line}` +
       (soilLine ? `<br>${soilLine}` : '') +
       (S.log.length ? `<br>Recent: ${S.log.join(' · ')}` : '');
