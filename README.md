@@ -5,23 +5,35 @@ Runs the Farm garden for you. Settings and a live status are in the game's **Opt
 
 ## Modes
 
-**Unlock seeds** (default): works through every seed in order. For each one it plants the parent
-plants in rows with empty rows between them, so every empty tile touches both parents. When a seed
-you don't have yet sprouts, it's protected and harvested as soon as it's mature, which unlocks it.
-Anything else that sprouts in an empty row (weeds, extra parents) is pulled up so the spot stays
-free. Special cases:
+**Unlock seeds** (default) breeds every seed you don't have:
 
-- **Meddleweed** – the plot is left empty for weeds to appear.
-- **Brown Mold / Crumbspore** – old Meddleweed is pulled up, which can drop them.
-- **Juicy Queenbeet** – rings of 8 Queenbeets around an empty center.
+- **Order:** for each seed it could breed now, it estimates the garden ticks needed (parents growing
+  to maturity, the expected wait for the mutation given its chance and the number of usable empty
+  tiles, and the seed's own growth), weighs that against how many other seeds it leads to, and goes
+  for the best one. Seeds with several recipes use whichever suits the plot best.
+- **Layout:** it tries rows, columns and rings in every alignment and uses the one with the most
+  empty tiles that meet the recipe on your plot size. Seeds that can't be bred on your plot are
+  listed as needing a bigger plot and retried once the Farm levels up.
+- **Timing:** the slowest-growing parent is planted first and faster ones are held back, so every
+  parent matures at about the same time (also when a parent dies and is replanted).
+- **New seeds** are protected and harvested as soon as they're mature, which unlocks them. Anything
+  else that sprouts in a mutation spot is pulled up.
+- **Weeds:** Meddleweed is bred by leaving the plot empty; Brown Mold and Crumbspore by pulling up
+  old Meddleweed.
 
-If a seed never sprouts (some need a bigger plot), press **Skip** in Options.
+If a seed never sprouts, press **Skip** in Options.
 
-**Keep planted**: fills the plot with one seed you choose, optionally harvesting each plant as soon
+**Keep planted** fills the plot with one seed you choose, optionally harvesting each plant as soon
 as it's mature (for harvest rewards like Bakeberry's). Unlock mode switches to this once it has
 nothing left to breed.
 
-The bot never spends more than 1% of your bank on a single seed (adjustable).
+## Soil and spending
+
+- **Auto soil:** fertilizer while no parent is mature (faster growth), wood chips once every parent
+  has a mature plant (more mutations). Respects the game's 10-minute soil cooldown and farm
+  requirements.
+- **Spending:** garden spending never takes your bank below 50% of its high over the last 10 minutes
+  (adjustable).
 
 ## Install (pick one)
 
@@ -40,5 +52,5 @@ Runs alongside the FtHoF Combo Bot and the Stock Broker Bot; each adds its own s
 
 ## Tips
 
-- Wood chips soil makes mutations happen more often; fertilizer makes plants grow faster.
-- A bigger plot (higher Farm level) gives more empty tiles and more chances per tick.
+- A bigger plot (higher Farm level) gives more empty tiles and more chances per tick. Juicy
+  Queenbeet and Everdaisy need at least a 3×3 plot.
